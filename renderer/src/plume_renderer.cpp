@@ -286,6 +286,20 @@ void PlumeRenderer::Shutdown() {
   for (auto& set : present_sets_) {
     set.reset();
   }
+  for (auto& set : fsr_input_sets_) {
+    set.reset();
+  }
+  for (auto& set : fsr_rcas_sets_) {
+    set.reset();
+  }
+  fsr_framebuffer_.reset();
+  fsr_image_ = TrackedTexture();
+  fsr_easu_pipeline_.reset();
+  fsr_bilinear_pipeline_.reset();
+  fsr_rcas_pipeline_.reset();
+  fsr_layout_.reset();
+  profile_buffer_.reset();
+  capture_buffer_.reset();
   present_pipeline_.reset();
   present_layout_.reset();
   present_sampler_.reset();
