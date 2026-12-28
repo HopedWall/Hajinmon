@@ -59,3 +59,11 @@ name = "doa4_ring_wait_idle"
 address = 0x823EB48C
 name = "doa4_worker_idle"
 registers = ["r30"]
+
+# sub_8275A320 prepares the resources of a file that has just been read (r3 =
+# its "XPR2" container): replaces the message of two arenas (see
+# src/stage_message.cpp).
+[[entrypoint.midasm_hook]]
+address = 0x8275A320
+name = "doa4_resources_loaded"
+registers = ["r3"]

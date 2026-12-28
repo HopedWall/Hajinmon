@@ -226,7 +226,8 @@ settings (shown in the *Advanced* tab). Settings are stored in
   shaders* compiles the shaders it knows in advance (useful on slower devices),
   and *Clear shader cache* deletes the compiled ones.
 - **Game**: language (English, Japanese, German, French, Spanish, Italian),
-  save folder, game (the `.iso` disc image or the folder extracted from it) and
+  a custom message for the signs that congratulate on the Xbox 360 launch in two
+  arenas (`--stage_message="..."`), save folder, game (the `.iso` disc image or the folder extracted from it) and
   game executable. Empty paths use the defaults shown in grey: the release
   uses its embedded runtime; otherwise the launcher looks for `HajinmonGame.exe`,
   `game\default.xex` and, failing that, an `.iso` in its own folder and in the

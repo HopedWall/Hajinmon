@@ -55,6 +55,7 @@ strip --strip-unneeded "$APPDIR"/usr/bin/* 2>/dev/null || true
 # Licenses: Hajinmon's, and those of the SDK and its third-party libraries.
 mkdir -p "$APPDIR/usr/share/doc/hajinmon"
 cp "$ROOT/LICENSE" "$APPDIR/usr/share/doc/hajinmon/LICENSE"
+cp "$ROOT/doa4/assets/LICENSE-roboto.txt" "$APPDIR/usr/share/doc/hajinmon/LICENSE-roboto"
 cp "$SDK_SRC/LICENSE" "$APPDIR/usr/share/doc/hajinmon/LICENSE-rexglue-sdk"
 python3 "$ROOT/tools/third_party_notices.py" "$SDK_SRC" \
     "$APPDIR/usr/share/doc/hajinmon/THIRD_PARTY_NOTICES.txt"

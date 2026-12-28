@@ -32,6 +32,8 @@ public sealed class Settings
     // Game
     /// <summary>user_language: 1 English, 2 Japanese, 3 German, 4 French, 5 Spanish, 6 Italian.</summary>
     public int Language { get; set; } = 1;
+    /// <summary>stage_message: text of the signs of two arenas, empty for the original.</summary>
+    public string ArenaMessage { get; set; } = "";
     public string SaveFolder { get; set; } = "";
     public string GameFolder { get; set; } = "";
     public string GameExecutable { get; set; } = "";

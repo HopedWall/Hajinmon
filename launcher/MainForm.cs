@@ -102,6 +102,10 @@ public sealed class MainForm : Form
 
     // Game
     private readonly ComboBox _language = Combo();
+    private readonly TextBox _arenaMessage = new()
+    {
+        Width = 280, MaxLength = 100, PlaceholderText = "Congratulations on the Xbox 360 Launch!",
+    };
     private readonly TextBox _saveFolder = new() { Width = 280 };
     private readonly TextBox _gameFolder = new() { Width = 280 };
     private readonly TextBox _gameExe = new() { Width = 280 };
@@ -404,12 +408,16 @@ public sealed class MainForm : Form
         _gameExe.PlaceholderText = DefaultGameExecutable() ?? "HajinmonGame.exe";
 
         AddRow(grid, "Language", _language);
+        AddRow(grid, "Arena sign message", _arenaMessage);
         AddRow(grid, "Save folder", PathPicker(_saveFolder, folder: true));
         var openSaves = new LinkLabel { Text = "Open save folder", AutoSize = true };
         openSaves.LinkClicked += (_, _) => OpenFolder(EffectiveSaveFolder());
         AddRow(grid, "", openSaves);
         AddRow(grid, "Game (ISO or folder)", GamePicker(_gameFolder));
         AddRow(grid, "Game executable", PathPicker(_gameExe, folder: false, "HajinmonGame.exe|HajinmonGame.exe|Executables|*.exe"));
+        AddRow(grid, null, Note(
+            "The arena sign message replaces the congratulations for the Xbox 360 launch on the " +
+            "signs of two arenas (Paradise Hotel and the wrestling ring); empty keeps the original."));
         AddRow(grid, null, Note(
             "Leave a path empty to use the default shown in grey. The save folder holds the " +
             "profile, the game save and the shader cache; it is created on first launch. " +
@@ -518,6 +526,7 @@ public sealed class MainForm : Form
         OnRendererChanged();
 
         _language.SelectedIndex = IndexOf(LanguageOptions, s.Language, 0);
+        _arenaMessage.Text = s.ArenaMessage;
         _saveFolder.Text = s.SaveFolder;
         _gameFolder.Text = s.GameFolder;
         _gameExe.Text = s.GameExecutable;
@@ -550,6 +559,7 @@ public sealed class MainForm : Form
         s.Msaa = MsaaOptions[Math.Max(0, _msaa.SelectedIndex)].Value;
 
         s.Language = LanguageOptions[_language.SelectedIndex].Value;
+        s.ArenaMessage = _arenaMessage.Text.Trim();
         s.SaveFolder = _saveFolder.Text.Trim();
         s.GameFolder = _gameFolder.Text.Trim();
         s.GameExecutable = _gameExe.Text.Trim();
@@ -741,6 +751,9 @@ public sealed class MainForm : Form
     private static void AddCommonArguments(List<string> args, Settings s)
     {
         args.Add($"--user_language={s.Language}");
+        // Backslashes and quotes have a meaning on the command line.
+        string message = s.ArenaMessage.Replace('\\', '/').Replace("\"", "\\\"");
+        if (message.Length > 0) args.Add($"--stage_message=\"{message}\"");
         args.Add(Flag("mnk_mode", s.KeyboardControls));
         args.AddRange(ControlsPage.Arguments(s));
 

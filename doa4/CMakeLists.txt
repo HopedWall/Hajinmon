@@ -21,6 +21,8 @@ set(DOA4_SOURCES
     src/save_trace.cpp
     src/user_data.cpp
     src/renderer_select.cpp
+    src/stage_message.cpp
+    src/stage_message_texture.cpp
 )
 
 if(WIN32)
@@ -30,6 +32,16 @@ else()
 endif()
 
 rexglue_setup_target(doa4)
+
+# The font of the custom arena message, embedded as an array.
+set(ROBOTO_FONT "${CMAKE_CURRENT_SOURCE_DIR}/assets/Roboto-Bold.ttf")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ROBOTO_FONT}")
+file(READ "${ROBOTO_FONT}" ROBOTO_HEX HEX)
+string(REGEX REPLACE "(................................)" "\\1\n" ROBOTO_HEX "${ROBOTO_HEX}")
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," ROBOTO_HEX "${ROBOTO_HEX}")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/embedded/roboto_bold.h"
+    CONTENT "static const unsigned char kRobotoBold[] = {\n@ROBOTO_HEX@};\n" @ONLY)
+target_include_directories(doa4 PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/embedded")
 
 # Experimental native renderer (Plume), selected with --renderer=plume.
 option(HAJINMON_PLUME_RENDERER "Build the experimental native Plume renderer" ON)

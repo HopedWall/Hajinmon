@@ -59,6 +59,8 @@ Copy-Item (Join-Path $sdk "LICENSE") (Join-Path $stage "LICENSE-rexglue-sdk.txt"
 & py -I (Join-Path $root "tools\third_party_notices.py") $sdk (Join-Path $stage "THIRD_PARTY_NOTICES.txt")
 if ($LASTEXITCODE -ne 0) { throw "Could not write the third-party notices" }
 
+Copy-Item (Join-Path $root "doa4\assets\LICENSE-roboto.txt") $stage
+
 # Guard: the release must never contain game data.
 $forbidden = Get-ChildItem $stage -Recurse -File |
     Where-Object { $_.Extension -in ".xex", ".iso", ".afs", ".bin", ".wmv", ".xma", ".xwb" }
