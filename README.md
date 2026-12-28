@@ -216,8 +216,8 @@ settings (shown in the *Advanced* tab). Settings are stored in
   experimental native Plume renderer), windowed or fullscreen, window size,
   internal resolution (1x-4x the Xbox 360's 720p), texture filtering
   (anisotropic up to 16x), anti-aliasing (FXAA; MSAA with Plume), scaling filter
-  (bilinear, AMD CAS sharpening or AMD FSR upscaling), VSync, 16:9
-  letterboxing, the graphics API (Direct3D 12 or Vulkan) and the GPU to use.
+  (bilinear, AMD CAS sharpening or AMD FSR upscaling), VSync, aspect ratio
+  (16:9, or experimental 21:9 ultrawide with Plume), letterboxing, the graphics API (Direct3D 12 or Vulkan) and the GPU to use.
   With Plume, FXAA and the GPU choice are not available; *Precompile
   shaders* compiles the shaders it knows in advance (useful on slower devices),
   and *Clear shader cache* deletes the compiled ones.
@@ -346,7 +346,8 @@ only.
 | `--plume_msaa=N` | Samples per pixel (2, 4 or 8, default 4) of the surfaces the game renders with MSAA. |
 | `--plume_anisotropic=N` | Texture filtering: `-1` game default, `0` off, `2`-`5` = 2x/4x/8x/16x. |
 | `--no-plume_vsync` | Present without waiting for the vertical blank (tearing). |
-| `--no-plume_letterbox` | Stretch the image instead of keeping 16:9. |
+| `--plume_aspect_ratio=21:9` | Experimental ultrawide: the 3D camera shows more at the sides; HUD and menus keep their proportions in the center, movies stay 16:9 with black bars. Default `16:9`. |
+| `--no-plume_letterbox` | Stretch the image to the window instead of keeping its aspect ratio. |
 | `--plume_present_effect=fsr` | Scaling to the window: `bilinear` (default), `cas` (sharpened) or `fsr` (AMD FidelityFX FSR 1 upscaling and sharpening, best with `--plume_resolution_scale=1`). |
 | `--plume_fsr_sharpness=0.2` | Sharpening of `cas` and `fsr`, in stops: 0 is the sharpest, 2 the softest. |
 | `--plume_async_shaders` | Skip draws whose shaders are still compiling instead of waiting for them. |

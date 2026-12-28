@@ -72,6 +72,28 @@ namespace hajinmon::renderer {
 
 namespace {
 
+// Resizes RGBA pixels horizontally, with linear filtering.
+std::vector<uint8_t> StretchRows(const std::vector<uint8_t>& pixels, uint32_t width, uint32_t height,
+                                 uint32_t new_width) {
+  std::vector<uint8_t> stretched(size_t(new_width) * height * 4);
+  for (uint32_t x = 0; x < new_width; ++x) {
+    float position = std::clamp((float(x) + 0.5f) * float(width) / float(new_width) - 0.5f, 0.0f,
+                                float(width - 1));
+    uint32_t left = uint32_t(position);
+    uint32_t right = std::min(left + 1, width - 1);
+    float weight = position - float(left);
+    for (uint32_t y = 0; y < height; ++y) {
+      const uint8_t* row = pixels.data() + size_t(y) * width * 4;
+      uint8_t* out = stretched.data() + (size_t(y) * new_width + x) * 4;
+      for (uint32_t i = 0; i < 4; ++i) {
+        out[i] = uint8_t(float(row[left * 4 + i]) * (1.0f - weight) + float(row[right * 4 + i]) * weight +
+                         0.5f);
+      }
+    }
+  }
+  return stretched;
+}
+
 constexpr plume::RenderFormat kSwapChainFormat = plume::RenderFormat::B8G8R8A8_UNORM;
 constexpr uint32_t kSwapChainImages = 3;
 constexpr uint64_t kUploadChunkSize = 16 << 20;
@@ -879,9 +901,15 @@ bool PlumeRenderer::EndFrame(TrackedTexture* source, uint32_t width, uint32_t he
     } else {
       path = std::filesystem::path(capture_path) / fmt::format("plume_frame_{:06}.png", frame_number_);
     }
+    // Ultrawide: stretched like on the screen.
+    uint32_t picture_width =
+        uint32_t(std::lround(float(width) * PictureAspectRatio() / (16.0f / 9.0f)));
     // Compressing takes a moment: not on the GPU thread.
-    std::thread([path, width, height, pixels = std::move(pixels)]() {
-      if (WritePng(path, width, height, pixels.data())) {
+    std::thread([path, width, height, picture_width, pixels = std::move(pixels)]() mutable {
+      if (picture_width != width) {
+        pixels = StretchRows(pixels, width, height, picture_width);
+      }
+      if (WritePng(path, picture_width, height, pixels.data())) {
         REXLOG_INFO("Plume: saved {}", path.string());
       } else {
         REXLOG_ERROR("Plume: could not write {}", path.string());

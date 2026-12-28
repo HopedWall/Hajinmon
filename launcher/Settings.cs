@@ -20,6 +20,8 @@ public sealed class Settings
     public bool KeepAspectRatio { get; set; } = true;
     /// <summary>renderer: xenia (Xenos emulation) or plume (native, experimental).</summary>
     public string Renderer { get; set; } = "xenia";
+    /// <summary>plume_aspect_ratio: 16:9 or 21:9 (native renderer).</summary>
+    public string AspectRatio { get; set; } = "16:9";
     /// <summary>plume_msaa: samples per pixel of the MSAA surfaces (native renderer).</summary>
     public int Msaa { get; set; } = 4;
     /// <summary>gpu_backend: d3d12 or vulkan.</summary>

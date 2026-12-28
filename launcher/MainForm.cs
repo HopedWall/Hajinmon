@@ -13,6 +13,14 @@ public sealed class MainForm : Form
         ("1920 x 1080", 1920, 1080),
         ("2560 x 1440", 2560, 1440),
         ("3840 x 2160", 3840, 2160),
+        ("2560 x 1080 (21:9)", 2560, 1080),
+        ("3440 x 1440 (21:9)", 3440, 1440),
+    };
+
+    private static readonly (string Label, string Value)[] AspectOptions =
+    {
+        ("16:9 (original)", "16:9"),
+        ("21:9 ultrawide (Plume only, experimental)", "21:9"),
     };
 
     private static readonly (string Label, int Value)[] ScaleOptions =
@@ -86,8 +94,9 @@ public sealed class MainForm : Form
     private readonly ComboBox _anisotropic = Combo();
     private readonly ComboBox _antiAliasing = Combo();
     private readonly ComboBox _scaling = Combo();
-    private readonly CheckBox _keepAspect = new() { Text = "Keep 16:9 aspect ratio (black bars on other ratios)", AutoSize = true };
+    private readonly CheckBox _keepAspect = new() { Text = "Keep the aspect ratio (black bars on other displays)", AutoSize = true };
     private readonly ComboBox _renderer = Combo();
+    private readonly ComboBox _aspect = Combo();
     private readonly ComboBox _msaa = Combo();
     private readonly ComboBox _api = Combo();
     private readonly ComboBox _gpu = Combo();
@@ -291,6 +300,7 @@ public sealed class MainForm : Form
         foreach (var option in ScalingOptions) _scaling.Items.Add(option.Label);
 
         foreach (var option in RendererOptions) _renderer.Items.Add(option.Label);
+        foreach (var option in AspectOptions) _aspect.Items.Add(option.Label);
         foreach (var option in MsaaOptions) _msaa.Items.Add(option.Label);
         _renderer.SelectedIndexChanged += (_, _) => OnRendererChanged();
         _msaa.SelectedIndexChanged += (_, _) => UpdatePreview();
@@ -302,6 +312,7 @@ public sealed class MainForm : Form
         AddRow(grid, "Graphics API", _api);
         AddRow(grid, "Display mode", _displayMode);
         AddRow(grid, "Window size", _windowSize);
+        AddRow(grid, "Aspect ratio", _aspect);
         AddRow(grid, "Internal resolution", _resolutionScale);
         AddRow(grid, "Texture filtering", _anisotropic);
         AddRow(grid, "Anti-aliasing", _antiAliasing);
@@ -342,6 +353,7 @@ public sealed class MainForm : Form
         _antiAliasing.Enabled = !plume;
         _gpu.Enabled = !plume;
         _msaa.Enabled = plume;
+        _aspect.Enabled = plume;
         _precompileShaders.Enabled = plume;
         _clearShaderCache.Enabled = plume;
         UpdatePreview();
@@ -515,6 +527,7 @@ public sealed class MainForm : Form
         _gpuSource = null;
         _msaa.SelectedIndex = IndexOf(MsaaOptions, s.Msaa, 1);
         _renderer.SelectedIndex = IndexOf(RendererOptions, s.Renderer, 0);
+        _aspect.SelectedIndex = IndexOf(AspectOptions, s.AspectRatio, 0);
         OnRendererChanged();
 
         _language.SelectedIndex = IndexOf(LanguageOptions, s.Language, 0);
@@ -547,6 +560,7 @@ public sealed class MainForm : Form
         s.GraphicsApi = SelectedApi;
         if (_gpuListApi != null) StoreGpuSelection(s, _gpuListApi);
         s.Renderer = RendererOptions[Math.Max(0, _renderer.SelectedIndex)].Value;
+        s.AspectRatio = AspectOptions[Math.Max(0, _aspect.SelectedIndex)].Value;
         s.Msaa = MsaaOptions[Math.Max(0, _msaa.SelectedIndex)].Value;
 
         s.Language = LanguageOptions[_language.SelectedIndex].Value;
@@ -710,6 +724,7 @@ public sealed class MainForm : Form
             args.Add(Flag("plume_vsync", s.VSync));
             args.Add($"--plume_anisotropic={s.Anisotropic}");
             args.Add(Flag("plume_letterbox", s.KeepAspectRatio));
+            if (s.AspectRatio != "16:9") args.Add($"--plume_aspect_ratio={s.AspectRatio}");
             args.Add($"--plume_present_effect={s.ScalingFilter}");
             AddCommonArguments(args, s);
             return string.Join(' ', args);
