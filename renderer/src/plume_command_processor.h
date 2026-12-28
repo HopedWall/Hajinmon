@@ -84,6 +84,11 @@ class PlumeCommandProcessor : public rex::graphics::CommandProcessor {
     return false;
   }
   bool Draw();
+  // Whether the current 2D draw (see IsUserInterfaceShader) is a background or
+  // fade that must keep reaching the sides of the screen with ultrawide.
+  bool IsUserInterfaceBackground(const rex::graphics::Shader& vertex_shader);
+  // Debugging (plume_capture_draws): appends the current draw to the list of the frame.
+  void CaptureDraw(bool done);
   void LogStats();
   void EnsureCatalog();
 

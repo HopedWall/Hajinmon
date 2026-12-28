@@ -59,3 +59,16 @@ name = "doa4_ring_wait_idle"
 address = 0x823EB48C
 name = "doa4_worker_idle"
 registers = ["r30"]
+
+# Ultrawide (see src/game_fixes.cpp): aspect ratio of the 3D camera.
+# sub_82309F78 builds the projection matrix (f1 = vertical field of view, f2 = aspect).
+[[entrypoint.midasm_hook]]
+address = 0x82309F78
+name = "doa4_projection_aspect"
+registers = ["f2"]
+
+# sub_8230A1F8 builds the view volume used for culling (f3 = aspect).
+[[entrypoint.midasm_hook]]
+address = 0x8230A1F8
+name = "doa4_frustum_aspect"
+registers = ["f3"]

@@ -29,6 +29,12 @@
 
 namespace hajinmon::renderer {
 
+// The game's 2D vertex shaders (HUD, menus, texts, fades), with positions in
+// 1280x720 pixels: textured and flat colored.
+constexpr bool IsUserInterfaceShader(uint64_t vertex_shader_hash) {
+  return vertex_shader_hash == 0x9B333A523734523Dull || vertex_shader_hash == 0x8335C55DBA99F3F5ull;
+}
+
 class HlslShaderTranslator : public rex::graphics::ShaderTranslator {
  public:
   // A texture the shader samples, by slot in the texture binding table of the

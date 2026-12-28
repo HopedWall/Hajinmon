@@ -1235,6 +1235,15 @@ std::vector<uint8_t> HlslShaderTranslator::CompleteTranslation() {
     hlsl += "  if ((xe_flags & 4u) != 0u) xe_position.w = 1.0f / xe_position.w;\n";
     hlsl += "  if ((xe_flags & 1u) != 0u) xe_position.xy *= xe_position.w;\n";
     hlsl += "  if ((xe_flags & 2u) != 0u) xe_position.z *= xe_position.w;\n";
+    if (IsUserInterfaceShader(shader.ucode_data_hash())) {
+      // Ultrawide: narrows the 2D elements towards the center of the screen.
+      // Negative for fades and backgrounds: their vertices at the edges (or
+      // beyond) stay there, so they keep filling the screen.
+      hlsl += "  if (xe_ndc_scale.w > 0.0f ||\n";
+      hlsl += "      (xe_ndc_scale.w < 0.0f && abs(xe_position.x) < 0.997f * xe_position.w)) {\n";
+      hlsl += "    xe_position.x *= abs(xe_ndc_scale.w);\n";
+      hlsl += "  }\n";
+    }
     hlsl +=
         "  xe_position.xyz = xe_position.xyz * xe_ndc_scale.xyz + xe_ndc_offset.xyz * "
         "xe_position.w;\n";

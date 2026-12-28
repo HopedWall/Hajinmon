@@ -45,6 +45,10 @@ struct TrackedTexture {
   }
 };
 
+// Aspect ratio of the presented picture (plume_aspect_ratio): 16/9, or wider with
+// the ultrawide option. The game's projection must be built with the same value.
+float PictureAspectRatio();
+
 class PlumeRenderer {
  public:
   static constexpr uint32_t kFramesInFlight = 2;

@@ -4,8 +4,12 @@
 
 #include <algorithm>
 #include <bit>
+#include <cfloat>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <thread>
 
 #ifdef _WIN32
@@ -35,6 +39,11 @@ REXCVAR_DEFINE_BOOL(plume_full_float_constants, false, "GPU/Plume",
 REXCVAR_DEFINE_BOOL(plume_async_shaders, false, "GPU/Plume",
                     "Skip draws whose shaders are still compiling instead of waiting for them");
 
+REXCVAR_DEFINE_BOOL(plume_capture_draws, false, "GPU/Plume",
+                    "Debugging: with plume_capture_path, also list the draws of the saved frames");
+REXCVAR_DECLARE(std::string, plume_capture_path);
+REXCVAR_DECLARE(int32_t, plume_capture_interval);
+
 namespace hajinmon::renderer {
 
 using rex::graphics::PrimitiveProcessor;
@@ -45,12 +54,30 @@ namespace xenos = rex::graphics::xenos;
 
 namespace {
 
+// Converts the movies (YUV planes) to RGB, drawn on the whole screen.
+constexpr uint64_t kVideoPixelShader = 0x9AEE77D9CB8640DEull;
+
+constexpr float kScreenWidth = 1280.0f;
+
+// Whether the draw is to a part of the screen, not to an offscreen texture:
+// the screen is a 1280 pixel wide surface, or two multisampled tiles of 640.
+bool IsPartialScreenViewport(const rex::graphics::RegisterFile& regs) {
+  auto surface = regs.Get<reg::RB_SURFACE_INFO>();
+  auto vte = regs.Get<reg::PA_CL_VTE_CNTL>();
+  float half_width = regs.Get<float>(rex::graphics::XE_GPU_REG_PA_CL_VPORT_XSCALE);
+  return vte.vport_x_scale_ena && half_width > 0.0f && half_width < kScreenWidth * 0.5f &&
+         (surface.surface_pitch == 1280 ||
+          (surface.surface_pitch == 640 && surface.msaa_samples != xenos::MsaaSamples::k1X));
+}
+
 // Read by xe_load_system_constants in the translated shaders.
 struct SystemConstants {
   uint32_t flags;
   int32_t vertex_index_offset;
   uint32_t ps_param_gen;
   uint32_t alpha_test;
+  // w: horizontal scale of the 2D elements with ultrawide, negative for
+  // backgrounds (that keep their edges), 0 for none.
   float ndc_scale[4];
   float ndc_offset[4];
   float alpha_ref;
@@ -238,12 +265,109 @@ bool PlumeCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t i
   // Opens the frame first, so waiting for the GPU is not counted as draw time.
   plume_graphics_system_->renderer().command_list();
   auto start = std::chrono::steady_clock::now();
-  if (Draw()) {
+  bool done = Draw();
+  if (done) {
     ++draws_done_;
+  }
+  if (REXCVAR_GET(plume_capture_draws)) {
+    CaptureDraw(done);
   }
   draw_time_ += std::chrono::steady_clock::now() - start;
   // Draws that can't be done yet are skipped, not treated as errors.
   return true;
+}
+
+bool PlumeCommandProcessor::IsUserInterfaceBackground(const Shader& vertex_shader) {
+  const rex::graphics::RegisterFile& regs = *register_file_;
+  auto initiator = regs.Get<reg::VGT_DRAW_INITIATOR>();
+  if (initiator.source_select != xenos::SourceSelect::kAutoIndex || vertex_shader.vertex_bindings().empty()) {
+    return true;
+  }
+  // The horizontal position is the first element of the vertices.
+  const Shader::VertexBinding& binding = vertex_shader.vertex_bindings()[0];
+  xenos::xe_gpu_vertex_fetch_t fetch = regs.GetVertexFetch(binding.fetch_constant);
+  const auto* data = memory_->TranslatePhysical<const uint32_t*>(fetch.address << 2);
+  uint32_t first = regs.Get<reg::VGT_INDX_OFFSET>().indx_offset;
+  uint32_t count = initiator.num_indices;
+  if (!data || !binding.stride_words || uint64_t(first + count) * binding.stride_words > fetch.size) {
+    return true;
+  }
+  // Backgrounds span the screen, or are pieces that start exactly at an edge.
+  // Moving elements cross the edges at any position.
+  constexpr float kTolerance = 0.01f;
+  uint32_t primitive = initiator.prim_type == xenos::PrimitiveType::kQuadList ? 4 : count;
+  for (uint32_t i = 0; primitive && i + primitive <= count; i += primitive) {
+    float left = FLT_MAX, right = -FLT_MAX;
+    for (uint32_t j = 0; j < primitive; ++j) {
+      float x = std::bit_cast<float>(
+          xenos::GpuSwap(data[size_t(first + i + j) * binding.stride_words], fetch.endian));
+      left = std::min(left, x);
+      right = std::max(right, x);
+    }
+    if (right - left < 1.0f) {
+      continue;  // Unused part of the batch.
+    }
+    if ((left <= kTolerance && right >= kScreenWidth - kTolerance) || std::abs(left) <= kTolerance ||
+        std::abs(right - kScreenWidth) <= kTolerance) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void PlumeCommandProcessor::CaptureDraw(bool done) {
+  uint64_t frame = plume_graphics_system_->renderer().frame_number();
+  std::string directory = REXCVAR_GET(plume_capture_path);
+  if (directory.empty() || frame % uint64_t(std::max(REXCVAR_GET(plume_capture_interval), 1))) {
+    return;
+  }
+  const rex::graphics::RegisterFile& regs = *register_file_;
+  Shader* vertex_shader = active_vertex_shader();
+  Shader* pixel_shader = active_pixel_shader();
+  auto initiator = regs.Get<reg::VGT_DRAW_INITIATOR>();
+  draw_util::Scissor scissor;
+  draw_util::GetScissor(regs, scissor);
+  std::string line = fmt::format(
+      "{} {} vs={:016X} ps={:016X} prim={} n={} rt={:08X} surf={:08X} depth={:08X} mask={:04X} blend={:08X} "
+      "vte={:03X} vp={:g},{:g},{:g},{:g} sc={},{},{},{}",
+      draws_, done ? "ok" : "--", vertex_shader ? vertex_shader->ucode_data_hash() : 0,
+      pixel_shader ? pixel_shader->ucode_data_hash() : 0, uint32_t(initiator.prim_type),
+      uint32_t(initiator.num_indices), regs.Get<reg::RB_COLOR_INFO>().value,
+      regs.Get<reg::RB_SURFACE_INFO>().value, regs.Get<reg::RB_DEPTHCONTROL>().value,
+      regs.values[rex::graphics::XE_GPU_REG_RB_COLOR_MASK] & 0xFFFF,
+      regs.values[reg::RB_BLENDCONTROL::rt_register_indices[0]], regs.Get<reg::PA_CL_VTE_CNTL>().value,
+      regs.Get<float>(rex::graphics::XE_GPU_REG_PA_CL_VPORT_XSCALE),
+      regs.Get<float>(rex::graphics::XE_GPU_REG_PA_CL_VPORT_XOFFSET),
+      regs.Get<float>(rex::graphics::XE_GPU_REG_PA_CL_VPORT_YSCALE),
+      regs.Get<float>(rex::graphics::XE_GPU_REG_PA_CL_VPORT_YOFFSET), scissor.offset[0], scissor.offset[1],
+      scissor.extent[0], scissor.extent[1]);
+  auto texture = regs.GetTextureFetch(0);
+  line += fmt::format(" tex={:08X} {}x{}", uint32_t(texture.base_address) << 12, texture.size_2d.width + 1,
+                      texture.size_2d.height + 1);
+  if (vertex_shader && IsUserInterfaceShader(vertex_shader->ucode_data_hash())) {
+    line += IsUserInterfaceBackground(*vertex_shader) ? " background" : " element";
+  }
+  uint32_t base = regs.Get<reg::SQ_VS_CONST>().base;
+  for (uint32_t i = 0; i < 8; ++i) {
+    line += i ? "," : " c=";
+    for (uint32_t j = 0; j < 4; ++j) {
+      line += fmt::format("{}{:.4g}", j ? " " : "",
+                          regs.Get<float>(rex::graphics::XE_GPU_REG_SHADER_CONSTANT_000_X + (base + i) * 4 + j));
+    }
+  }
+  if (vertex_shader) {
+    for (const Shader::VertexBinding& binding : vertex_shader->vertex_bindings()) {
+      xenos::xe_gpu_vertex_fetch_t fetch = regs.GetVertexFetch(binding.fetch_constant);
+      line += fmt::format(" vb{}(stride={})=", binding.fetch_constant, binding.stride_words * 4);
+      const auto* data = memory_->TranslatePhysical<const uint32_t*>(fetch.address << 2);
+      uint32_t count = std::min<uint32_t>(fetch.size, std::min<uint32_t>(binding.stride_words * 4, 32));
+      for (uint32_t i = 0; data && i < count; ++i) {
+        line += fmt::format("{:.4g} ", std::bit_cast<float>(xenos::GpuSwap(data[i], fetch.endian)));
+      }
+    }
+  }
+  std::ofstream file(std::filesystem::path(directory) / fmt::format("draws_{:06}.txt", frame), std::ios::app);
+  file << line << "\n";
 }
 
 bool PlumeCommandProcessor::Draw() {
@@ -354,6 +478,43 @@ bool PlumeCommandProcessor::Draw() {
   for (uint32_t i = 0; i < 3; ++i) {
     system.ndc_scale[i] = viewport.ndc_scale[i];
     system.ndc_offset[i] = viewport.ndc_offset[i];
+  }
+  // Ultrawide: the picture is stretched at presentation, so what the game draws
+  // in 2D for 16:9 is narrowed. Only on the screen, not on offscreen textures.
+  float narrowing = (16.0f / 9.0f) / PictureAspectRatio();
+  float viewport_shift = 0.0f;  // In host pixels.
+  if (narrowing != 1.0f && IsPartialScreenViewport(regs)) {
+    // A 3D view inside a 2D frame (character select): moved with the frame. Its
+    // projection is already wider, so its contents keep their size.
+    float center = kScreenWidth * 0.5f;
+    float shift = (1.0f - narrowing) *
+                  (center - regs.Get<float>(rex::graphics::XE_GPU_REG_PA_CL_VPORT_XOFFSET));
+    viewport_shift = std::round(shift * float(scale));
+    // The edges at the sides of the surface (screen or tile, the tiles meet at
+    // the center) are not edges of the view.
+    int32_t window = regs.Get<reg::PA_SC_WINDOW_OFFSET>().window_x_offset;
+    int32_t surface = int32_t(regs.Get<reg::RB_SURFACE_INFO>().surface_pitch);
+    int32_t left = int32_t(scissor.offset[0]);
+    int32_t right = left + int32_t(scissor.extent[0]);
+    auto narrow = [&](int32_t x) {
+      float narrowed = center + (float(x - window) - center) * narrowing;
+      return std::clamp(int32_t(std::lround(narrowed)) + window, 0, surface);
+    };
+    if (right > left) {
+      left = left > 0 ? narrow(left) : left;
+      right = right < surface ? narrow(right) : right;
+      scissor.offset[0] = uint32_t(left);
+      scissor.extent[0] = uint32_t(std::max(right - left, 0));
+    }
+  }
+  if (narrowing != 1.0f &&
+      regs.Get<float>(rex::graphics::XE_GPU_REG_PA_CL_VPORT_XSCALE) == 640.0f &&
+      regs.Get<float>(rex::graphics::XE_GPU_REG_PA_CL_VPORT_YSCALE) == -360.0f) {
+    if (IsUserInterfaceShader(vertex_shader->ucode_data_hash())) {
+      system.ndc_scale[3] = IsUserInterfaceBackground(*vertex_shader) ? -narrowing : narrowing;
+    } else if (pixel_shader && pixel_shader->ucode_data_hash() == kVideoPixelShader) {
+      system.ndc_scale[0] *= narrowing;  // Movies: black bars at the sides.
+    }
   }
   auto bind_textures = [&](const CompiledShader& compiled, uint32_t (*out)[2]) {
     for (size_t i = 0; i < compiled.texture_slots.size(); ++i) {
@@ -494,7 +655,7 @@ bool PlumeCommandProcessor::Draw() {
     std::memcpy(bound_.push, push, sizeof(push));
     bound_.push_valid = true;
   }
-  plume::RenderViewport host_viewport(float(viewport.xy_offset[0]), float(viewport.xy_offset[1]),
+  plume::RenderViewport host_viewport(float(viewport.xy_offset[0]) + viewport_shift, float(viewport.xy_offset[1]),
                                       float(viewport.xy_extent[0]), float(viewport.xy_extent[1]),
                                       viewport.z_min, viewport.z_max);
   if (!bound_.viewport_valid || std::memcmp(&bound_.viewport, &host_viewport, sizeof(host_viewport))) {

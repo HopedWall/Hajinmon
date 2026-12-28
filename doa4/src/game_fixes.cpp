@@ -3,6 +3,7 @@
 
 #include <bit>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <thread>
@@ -11,7 +12,17 @@
 #include <rex/system/kernel_state.h>
 #include <rex/ppc.h>
 
+#if HAJINMON_PLUME_RENDERER
+#include <rex/cvar.h>
+
+#include "plume_renderer.h"
+REXCVAR_DECLARE(std::string, renderer);
+#endif
+
 #if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
@@ -123,4 +134,42 @@ void doa4_worker_idle(PPCRegister& r30) {
   if (GuestU8(slot) != 1) {
     IdleWait(std::chrono::microseconds(250));
   }
+}
+
+// Ultrawide (native renderer only, --plume_aspect_ratio): the game picks 4:3 or 16:9
+// for its 3D cameras. The field of view is vertical, so replacing 16:9 with a wider
+// ratio shows more of the arena at the sides. The game still renders 1280x720, with
+// the wider view squeezed into it, and the renderer stretches the picture back.
+// Other ratios (square shadow and reflection views, 4:3) are left alone.
+namespace {
+
+void WidenAspect(PPCRegister& aspect, bool& reported, const char* what) {
+#if HAJINMON_PLUME_RENDERER
+  static const float picture =
+      REXCVAR_GET(renderer) == "plume" ? hajinmon::renderer::PictureAspectRatio() : 16.0f / 9.0f;
+  if (picture == 16.0f / 9.0f || std::abs(aspect.f64 - 16.0 / 9.0) > 0.001) {
+    return;
+  }
+  aspect.f64 = picture;
+  if (!reported) {
+    reported = true;
+    REXLOG_INFO("doa4: ultrawide {}, aspect ratio {:.3f}", what, picture);
+  }
+#else
+  (void)aspect;
+  (void)reported;
+  (void)what;
+#endif
+}
+
+}  // namespace
+
+void doa4_projection_aspect(PPCRegister& f2) {
+  static bool reported = false;
+  WidenAspect(f2, reported, "projection");
+}
+
+void doa4_frustum_aspect(PPCRegister& f3) {
+  static bool reported = false;
+  WidenAspect(f3, reported, "view volume");
 }

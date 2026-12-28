@@ -34,7 +34,11 @@ REXCVAR_DEFINE_STRING(plume_backend, "auto", "GPU/Plume",
 REXCVAR_DEFINE_BOOL(plume_vsync, true, "GPU/Plume",
                     "Native renderer: present on vertical blank (no tearing)");
 REXCVAR_DEFINE_BOOL(plume_letterbox, true, "GPU/Plume",
-                    "Native renderer: keep the 16:9 aspect ratio (black bars), else stretch");
+                    "Native renderer: keep the aspect ratio of the picture (black bars), else stretch");
+REXCVAR_DEFINE_STRING(plume_aspect_ratio, "16:9", "GPU/Plume",
+                      "Experimental: aspect ratio of the picture, 16:9 or 21:9 (wider view in the fights)")
+    .allowed({"16:9", "21:9"})
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(plume_resolution_scale, 2, "GPU/Plume",
                      "Native renderer resolution scale (1 = 1280x720, 2 = 2560x1440...)")
     .range(1, 4)
@@ -669,6 +673,12 @@ std::filesystem::path PlumeRenderer::ScreenshotDirectory() {
   return std::filesystem::path(home ? home : ".") / "Pictures" / "Hajinmon";
 }
 
+float PictureAspectRatio() {
+  // 21:9 displays are 64:27 (2560x1080) or slightly wider (3440x1440).
+  static const float ratio = REXCVAR_GET(plume_aspect_ratio) == "21:9" ? 64.0f / 27.0f : 16.0f / 9.0f;
+  return ratio;
+}
+
 void PlumeRenderer::RequestScreenshot() { screenshot_requested_ = true; }
 
 PlumeRenderer::Allocation PlumeRenderer::Upload(uint64_t size, uint64_t alignment) {
@@ -732,8 +742,10 @@ bool PlumeRenderer::EndFrame(TrackedTexture* source, uint32_t width, uint32_t he
     // Letterboxed to the aspect ratio of the source, or stretched.
     float view_width = float(target_width), view_height = float(target_height);
     if (source && width && height && REXCVAR_GET(plume_letterbox)) {
-      float scale = std::min(float(target_width) / float(width), float(target_height) / float(height));
-      view_width = float(width) * scale;
+      // Ultrawide: the game still renders 1280x720, with a wider view squeezed into it.
+      float picture_width = float(width) * PictureAspectRatio() / (16.0f / 9.0f);
+      float scale = std::min(float(target_width) / picture_width, float(target_height) / float(height));
+      view_width = picture_width * scale;
       view_height = float(height) * scale;
     }
     float view_x = (float(target_width) - view_width) * 0.5f;
