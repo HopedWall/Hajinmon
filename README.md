@@ -39,6 +39,10 @@ As of now, no. But please feel free to submit a PR if you are interested in addi
 
 It's mostly time savers for unlocking costumes and characters. Also you can play as Alpha-152 :)
 
+**What's a Plume?**
+
+This recomp supports a native renderer written using Plume (https://github.com/renderbag/plume) which decouples the graphics from the Xenia GPU emulator used in ReXGlue. It should offer better performance, but if you notice any issue you should switch back to one of the other renderers.
+
 ## Status
 
 - Boots, plays the intro videos, title screen, menus and fights.
